@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Love Heart</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+    }
+    canvas {
+      display: block;
+      background: #000;
+      max-width: 100vw;
+      max-height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="heartCanvas" width="940" height="720"></canvas>
+
+  <script>
+    const canvas = document.getElementById("heartCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const RED = "#ff2424";
+    const WHITE = "#ffffff";
+    const CENTER_WORD = "LOVE YOU";
+    const STEP_INTERVAL_MS = 420;
+    const FONT_STACK = '"Segoe UI", "Noto Sans Arabic", Tahoma, Arial, sans-serif';
+
+    const RAW_WORDS = [
+      "بحبك", "أحبك", "I love you", "Je t'aime", "Te amo", "Ti amo",
+      "Ich liebe dich", "Eu te amo", "Kocham cię", "Я тебя люблю",
+      "Я тебе кохаю", "愛してる", "사랑해", "我爱你", "Seni seviyorum",
+      "Nakupenda", "Mahal kita", "Anh yêu em", "Quérote", "T'estimo",
+      "Volim te", "Ljubim te", "Jeg elsker dig", "Jag älskar dig",
+      "Minä rakastan sinua", "Ma armastan sind", "Σ' αγαπώ", "Të dua",
+      "Te iubesc", "Miluji tě", "Ľúbim ťa", "Обичам те", "Волим те",
+      "Ngiyakuthanda", "Waan ku jeclahay", "Mo nifẹ rẹ", "Hụrụ m gị n'anya",
+      "Tá grá agam duit", "Dw i'n dy garu di", "Maite zaitut", "دوستت دارم",
+      "Men seni sevaman", "Би чамд хайртай", "நான் உன்னை காதலிக்கிறேன்",
+      "আমি তোমাকে ভালোবাসি", "म तिमीलाई माया गर्छु", "მიყვარხარ",
+      "Ek is lief vir jou", "میں تم سے پیار کرتا ہوں"
+    ];
+
+    const RTL_REGEX = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+    let seed = 42;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    }
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2 + 12;
+
+    // معادلة القلب
+    function isInsideHeart(nx, ny) {
+      const x = nx * 1.18;
+      const y = ny * 1.06 + 0.16;
+      const a = x * x + y * y - 1;
+      return a * a * a - x * x * y * y * y <= 0;
+    }
+
+    // تفريغ مضبوط: يترك السطر اللي تحت الكلمة فاضي بدون حفرة عريضة بالوسط
+    function isInsideCenterHole(x, y) {
+      const wordY = cy + 8;
+      const onWordLine = Math.abs(x - cx) <= 78 && Math.abs(y - wordY) <= 14;
+      const emptyBelowLine = Math.abs(x - cx) <= 68 && y > wordY && y <= wordY + 28;
+      return onWordLine || emptyBelowLine;
+    }
+
+    function buildWords() {
+      const scaleX = 370;
+      const scaleY = 285;
+      const rowHeight = 23;
+
+      let pool = [];
+      function nextWord() {
+        if (!pool.length) {
+          pool = [...RAW_WORDS];
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(rand() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+          pool.splice(Math.floor(rand() * pool.length), 0, "بحبك");
+          pool.splice(Math.floor(rand() * pool.length), 0, "أحبك");
+          pool.splice(Math.floor(rand() * pool.length), 0, "I love you");
+        }
+        return pool.pop();
+      }
+
+      const items = [];
+      const sizes = [12.5, 13.5, 14.5];
+
+      for (let yPx = cy - scaleY; yPx <= cy + scaleY; yPx += rowHeight) {
+        const ny = (cy - yPx) / scaleY;
+        const rowSegments = [];
+        let segStart = null;
+
+        for (let xPx = cx - scaleX; xPx <= cx + scaleX; xPx += 2) {
+          const nx = (xPx - cx) / scaleX;
+          const inside = isInsideHeart(nx, ny) && !isInsideCenterHole(xPx, yPx);
+          if (inside && segStart === null) {
+            segStart = xPx;
+          } else if (!inside && segStart !== null) {
+            rowSegments.push([segStart, xPx - 2]);
+            segStart = null;
+          }
+        }
+        if (segStart !== null) {
+          rowSegments.push([segStart, cx + scaleX]);
+        }
+
+        for (const [xLeft, xRight] of rowSegments) {
+          const spanWidth = xRight - xLeft;
+          if (spanWidth < 20) continue;
+
+          const rowWords = [];
+          let usedWidth = 0;
+          const gap = 8;
+          let tries = 0;
+
+          while (tries < 20) {
+            const word = nextWord();
+            const size = sizes[Math.floor(rand() * sizes.length)];
+            ctx.font = `700 ${size}px ${FONT_STACK}`;
+            const wPx = ctx.measureText(word).width;
+            const nextUsed = rowWords.length === 0 ? wPx : usedWidth + gap + wPx;
+
+            if (nextUsed > spanWidth - 4) {
+              if (rowWords.length > 0 && spanWidth - usedWidth > 32 && tries < 6) {
+                tries++;
+                continue;
+              }
+              if (rowWords.length === 0) {
+                const shortWord = rand() > 0.5 ? "بحبك" : "أحبك";
+                rowWords.push({ word: shortWord, size: 12.5, wPx: 34 });
+              }
+              break;
+            }
+            rowWords.push({ word, size, wPx });
+            usedWidth = nextUsed;
+            tries = 0;
+          }
+
+          const totalRowWidth = rowWords.reduce((acc, w, idx) => acc + w.wPx + (idx > 0 ? gap : 0), 0);
+          let curX = (xLeft + xRight - totalRowWidth) / 2;
+
+          for (const w of rowWords) {
+            items.push({
+              word: w.word,
+              size: w.size,
+              x: curX + w.wPx / 2,
+              y: yPx,
+              rtl: RTL_REGEX.test(w.word)
+            });
+            curX += w.wPx + gap;
+          }
+        }
+      }
+
+      return items;
+    }
+
+    const items = buildWords();
+    let activeIndex = 0;
+    let lastSwitch = performance.now();
+
+    function drawCenterWord(now) {
+      const pulse = 0.88 + 0.12 * Math.sin(now / 500);
+      const wordY = cy + 8;
+
+      ctx.save();
+      ctx.direction = RTL_REGEX.test(CENTER_WORD) ? "rtl" : "ltr";
+      ctx.font = `800 24px ${FONT_STACK}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      // هالة سوداء خفيفة تفصل الكلمة عن الكلمات الحمراء بدون حفرة كبيرة
+      ctx.shadowColor = "#000000";
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#000000";
+      ctx.fillText(CENTER_WORD, cx, wordY);
+
+      ctx.fillStyle = WHITE;
+      ctx.shadowColor = `rgba(255, 255, 255, ${0.75 * pulse})`;
+      ctx.shadowBlur = 8 * pulse;
+      ctx.fillText(CENTER_WORD, cx, wordY);
+      ctx.restore();
+    }
+
+    function render(now) {
+      if (items.length && now - lastSwitch >= STEP_INTERVAL_MS) {
+        activeIndex = (activeIndex + 1) % items.length;
+        lastSwitch = now;
+      }
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const isActive = i === activeIndex;
+        ctx.direction = it.rtl ? "rtl" : "ltr";
+        ctx.font = `700 ${it.size}px ${FONT_STACK}`;
+        ctx.fillStyle = isActive ? WHITE : RED;
+        ctx.shadowColor = isActive ? "rgba(255,255,255,0.85)" : "rgba(255,30,30,0.22)";
+        ctx.shadowBlur = isActive ? 9 : 2;
+        ctx.fillText(it.word, it.x, it.y);
+      }
+
+      drawCenterWord(now);
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
